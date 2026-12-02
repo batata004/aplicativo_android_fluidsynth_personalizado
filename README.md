@@ -86,3 +86,20 @@ Verificação: o parser MIDI nativo foi compilado no PC (ASan/UBSan) com um Flui
 (running status, mensagens divididas, tempo real intercalado, SysEx, entradas inválidas). Versões do AGP, Gradle, Kotlin,
 Compose, NDK, FluidSynth 2.6.3 e das ações do workflow foram conferidas e permanecem as mais recentes.
 
+## Escuta da porta, estatísticas e correções (v0.6.1)
+Novidades no cartão **Porta MIDI IN**:
+- **Interruptor de escuta**: o app sempre inicia escutando (o estado não é gravado). Desligado, tudo que chega na porta é
+  descartado e o áudio é parado (libera CPU e o dispositivo de áudio); a porta continua anunciada para os outros apps,
+  então elas não somem da lista deles. Ao religar, o áudio volta se algum app estiver com a porta aberta.
+- **Exibir estatísticas** (começa desligado): CPU, vozes e **mensagens MIDI por segundo** (média dos últimos ~3 s, separada em
+  notas, pitch bend, pressão/aftertouch, CC e outras). Com o botão desligado ou a tela oculta não há polling nem contagem no nativo.
+
+Correções:
+- **Substituir um SoundFont é transacional**: o arquivo anterior fica guardado (`.bak`) e só é apagado depois que o novo carrega.
+  Se o novo for inválido ou algo falhar no meio, o anterior volta e os canais são religados. A tela avisa o que aconteceu.
+- **Fallback AudioTrack**: cada execução tem um número de sessão; uma thread antiga que demore a sair não continua tocando por cima
+  da nova, e a nova espera até 3 s pela antiga antes de abrir outro track.
+- **Falha ao criar o sintetizador**: o resultado de `Native.init` agora é tratado. Tenta de novo com valores conservadores
+  (taxa nativa, polifonia 128, 1 núcleo, interpolação linear); se ainda falhar, a tela mostra o erro com "Tentar novamente"
+  e o motor de áudio não é iniciado sem sintetizador. Também corrigido um vazamento de memória nesse caminho.
+

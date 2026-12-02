@@ -80,11 +80,15 @@ struct MidiDiagEntry {
     uint16_t packetBytes;
     int16_t appCpuPct, synthCpuPct, activeVoices, polyphony;
     uint16_t metricsAgeMs;
+    uint8_t cpuGroup;
+    uint64_t allowedCpuMask;
 };
 static MidiDiagEntry midiDiagRing[MIDI_DIAG_CAP];
 static std::atomic<uint64_t> midiDiagWrite{0}, midiDiagRead{0}, midiDiagDropped{0}, midiDiagEpochUs{0};
 static std::atomic<int> midiDiagAppCpuPct{-1}, midiDiagSynthCpuPct{-1}, midiDiagActiveVoices{-1}, midiDiagPolyphony{256};
 static std::atomic<uint64_t> midiDiagMetricsTimeUs{0};
+static std::atomic<int> midiDiagCpuGroup{0};
+static std::atomic<uint64_t> midiDiagAllowedCpuMask{UINT64_MAX};
 static thread_local int32_t midiDiagInputAgeUs = -1;
 static thread_local uint16_t midiDiagPacketBytes = 0;
 static thread_local int32_t midiDiagLockWaitUs = -1;
@@ -132,6 +136,8 @@ static void registrarDiagnosticoMidi(uint8_t tipo, uint8_t status, int canal, in
     const uint64_t metricasUs = midiDiagMetricsTimeUs.load(std::memory_order_relaxed);
     e.metricsAgeMs = metricasUs && agora >= metricasUs
         ? (uint16_t)std::min<uint64_t>((agora - metricasUs) / 1000, 65535) : 65535;
+    e.cpuGroup = (uint8_t)midiDiagCpuGroup.load(std::memory_order_relaxed);
+    e.allowedCpuMask = midiDiagAllowedCpuMask.load(std::memory_order_relaxed);
     e.tipo = tipo;
     e.status = status;
     e.canal = canal < 0 ? 0xFF : (uint8_t)canal;
@@ -552,8 +558,10 @@ JNI(jint, vozesAtivas)(JNIEnv*, jobject) {
 }
 
 // Atualizado pela tela em baixa frequência. O parser MIDI só copia os valores atômicos para cada evento.
-JNI(void, atualizarMetricasDiagnosticoMidi)(JNIEnv*, jobject, jint appCpuPct) {
+JNI(void, atualizarMetricasDiagnosticoMidi)(JNIEnv*, jobject, jint appCpuPct, jint cpuGroup, jlong allowedCpuMask) {
     midiDiagAppCpuPct.store(std::clamp((int)appCpuPct, -1, 999), std::memory_order_relaxed);
+    midiDiagCpuGroup.store(std::clamp((int)cpuGroup, 0, 4), std::memory_order_relaxed);
+    midiDiagAllowedCpuMask.store((uint64_t)allowedCpuMask, std::memory_order_relaxed);
     std::shared_lock<std::shared_mutex> l(synthMtx, std::try_to_lock);
     if (!l.owns_lock()) return;
     if (synth) {
@@ -660,6 +668,29 @@ JNI(jobjectArray, lerDiagnosticoMidi)(JNIEnv* e, jobject) {
                      x.appCpuPct >= 0 ? std::to_string(x.appCpuPct).c_str() : "?",
                      x.synthCpuPct >= 0 ? std::to_string(x.synthCpuPct).c_str() : "?",
                      x.activeVoices, x.polyphony);
+        }
+        const char* grupo = x.cpuGroup == 1 ? "T" : x.cpuGroup == 2 ? "F" :
+                            x.cpuGroup == 3 ? "B" : x.cpuGroup == 4 ? "O" : "?";
+        size_t envPos = strlen(linha);
+        int envN = snprintf(linha + envPos, sizeof(linha) - envPos, " G=%s A=", grupo);
+        if (envN > 0) envPos = std::min(sizeof(linha) - 1, envPos + (size_t)envN);
+        if (x.allowedCpuMask == UINT64_MAX) {
+            snprintf(linha + envPos, sizeof(linha) - envPos, "?");
+        } else {
+            bool primeiro = true;
+            for (int cpu = 0; cpu < 64;) {
+                if ((x.allowedCpuMask & (uint64_t(1) << cpu)) == 0) { ++cpu; continue; }
+                int fim = cpu;
+                while (fim + 1 < 64 && (x.allowedCpuMask & (uint64_t(1) << (fim + 1))) != 0) ++fim;
+                int n = fim == cpu
+                    ? snprintf(linha + envPos, sizeof(linha) - envPos, "%s%d", primeiro ? "" : ",", cpu)
+                    : snprintf(linha + envPos, sizeof(linha) - envPos, "%s%d-%d", primeiro ? "" : ",", cpu, fim);
+                if (n <= 0) break;
+                envPos = std::min(sizeof(linha) - 1, envPos + (size_t)n);
+                primeiro = false;
+                cpu = fim + 1;
+            }
+            if (primeiro) snprintf(linha + envPos, sizeof(linha) - envPos, "none");
         }
         jstring str = e->NewStringUTF(linha);
         if (str) { e->SetObjectArrayElement(out, (jsize)i, str); e->DeleteLocalRef(str); }

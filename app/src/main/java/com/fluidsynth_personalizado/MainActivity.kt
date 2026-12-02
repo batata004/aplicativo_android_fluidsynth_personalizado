@@ -136,6 +136,9 @@ fun Tela() {
         Native.limparDiagnosticoMidi()
         var ultimaAmostraMs = SystemClock.elapsedRealtime()
         var cpuProcessoAnteriorMs = Process.getElapsedCpuTime()
+        var grupoCpu = 0
+        var cpusPermitidas = -1L
+        var ultimaAmostraAmbienteMs = 0L
         while (true) {
             val agoraMs = SystemClock.elapsedRealtime()
             if (agoraMs - ultimaAmostraMs >= 250L) {
@@ -144,7 +147,34 @@ fun Tela() {
                     (((cpuProcessoAgoraMs - cpuProcessoAnteriorMs).coerceAtLeast(0L) * 100L) /
                         (agoraMs - ultimaAmostraMs)).coerceAtMost(999L).toInt()
                 } else -1
-                Native.atualizarMetricasDiagnosticoMidi(cpuAppPct)
+                if (agoraMs - ultimaAmostraAmbienteMs >= 1_000L) {
+                    try {
+                        val cpuset = java.io.File("/proc/self/cpuset").readText().trim()
+                        grupoCpu = when {
+                            cpuset.contains("top-app", ignoreCase = true) -> 1
+                            cpuset.contains("foreground", ignoreCase = true) -> 2
+                            cpuset.contains("background", ignoreCase = true) -> 3
+                            else -> 4
+                        }
+                        val lista = java.io.File("/proc/self/status").useLines { linhas ->
+                            linhas.firstOrNull { it.startsWith("Cpus_allowed_list:") }
+                                ?.substringAfter(':')?.trim()
+                        }
+                        cpusPermitidas = lista?.split(',')?.fold(0L) { mascara, faixa ->
+                            val partes = faixa.trim().split('-')
+                            val inicio = partes[0].toIntOrNull()?.coerceAtLeast(0)
+                            val fim = partes.getOrNull(1)?.toIntOrNull()?.coerceAtMost(63)
+                                ?: inicio?.coerceAtMost(63)
+                            if (inicio == null || fim == null || fim < inicio) mascara else
+                                (inicio..fim).fold(mascara) { bits, cpu -> bits or (1L shl cpu) }
+                        } ?: -1L
+                    } catch (_: Throwable) {
+                        grupoCpu = 0
+                        cpusPermitidas = -1L
+                    }
+                    ultimaAmostraAmbienteMs = agoraMs
+                }
+                Native.atualizarMetricasDiagnosticoMidi(cpuAppPct, grupoCpu, cpusPermitidas)
                 ultimaAmostraMs = agoraMs
                 cpuProcessoAnteriorMs = cpuProcessoAgoraMs
             }
@@ -188,7 +218,7 @@ fun Tela() {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Comandos MIDI enviados ao FluidSynth", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "P=CPU app • FS=CPU FluidSynth • V=ativas/limite • @=idade • B=bytes/pacote • Q=atraso timestamp • W=espera locks • D=tempo API",
+                        "P=CPU app • FS=CPU FluidSynth • V=ativas/limite • @=idade • B=bytes/pacote • Q=atraso timestamp • W=espera locks • D=tempo API • G=grupo CPU • A=CPUs permitidas",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

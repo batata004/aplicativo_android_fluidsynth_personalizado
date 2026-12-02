@@ -26,7 +26,7 @@ object Native {
     external fun ccVersao(): Int
     external fun cpuLoad(): Double
     external fun vozesAtivas(): Int
-    external fun atualizarMetricasDiagnosticoMidi(appCpuPct: Int)
+    external fun atualizarMetricasDiagnosticoMidi(appCpuPct: Int, grupoCpu: Int, cpusPermitidas: Long)
     external fun lerCcCanais(volOut: IntArray, revOut: IntArray, cc29Out: IntArray, cc30Out: IntArray)
     external fun midi(dados: ByteArray, offset: Int, tamanho: Int, atrasoTimestampUs: Int): Int
     external fun enviarCc(canal: Int, cc: Int, valor: Int)   // direto no synth, sem passar pelo parser MIDI

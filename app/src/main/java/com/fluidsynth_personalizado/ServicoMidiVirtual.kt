@@ -29,13 +29,13 @@ class ServicoMidiVirtual : MidiDeviceService() {
         override fun onSend(msg: ByteArray, offset: Int, count: Int, timestamp: Long) {
             // Escuta desligada na tela: a porta continua anunciada, mas tudo que chega é descartado
             if (!Estado.escutaPermitida) return
-            // Latência: esta thread (do sistema) é quem dispara cada nota no sintetizador. Com prioridade de áudio
-            // ela não espera atrás de outras tarefas quando a CPU está ocupada. Feito uma vez por thread.
+            // Prioridade de áudio normal para entrada MIDI. Evita que a thread de controle MIDI
+            // concorra em prioridade máxima com a thread crítica de renderização do áudio.
             val tid = Process.myTid()
             if (tid != threadAjustada) {
                 threadAjustada = tid
                 try {
-                    Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+                    Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
                 } catch (_: Throwable) {
                     // sem permissão: segue com a prioridade normal
                 }

@@ -62,3 +62,27 @@ Build:
 Limitação conhecida: o botão REC troca o driver de Oboe para AudioTrack enquanto grava (há uma breve interrupção do som
 e a latência pode mudar). Evite gravar durante a apresentação.
 
+## Revisão de estabilidade e latência (v0.6.0)
+Nenhuma alteração mexe nas configurações de áudio (Oboe/buffers/polifonia continuam iguais).
+- **Parser MIDI**: o envio de reverb (CC 91) e o "silenciar" ao parar o AudioTrack passavam pelo mesmo parser MIDI
+  que recebe o teclado. Se uma mensagem do teclado chegasse dividida em dois pacotes, a injeção corrompia o running
+  status e a nota se perdia (ou virava CC no canal 16). Agora usam `Native.enviarCc` / `Native.silenciar`, que falam
+  direto com o sintetizador.
+- **SysEx de reset ignorado**: GM On/Off, GM2 On, GS Reset e XG System On fazem o FluidSynth zerar instrumento e
+  controles de todos os canais. Um app MIDI que os envie no começo de uma música apagaria os instrumentos escolhidos
+  na tela. Os demais SysEx (ex.: volume master) continuam passando. Para voltar ao comportamento antigo, faça
+  `sysexDeReset` retornar `false` em `native.cpp`.
+- **SysEx sem F7**: antes, se o byte final se perdesse, o parser ficava preso e engolia as notas seguintes. Agora
+  qualquer status MIDI encerra o SysEx incompleto (como manda a especificação).
+- **Latência da entrada MIDI**: a thread do sistema que entrega cada nota (`onSend`) passa a rodar com prioridade de áudio.
+- **Proteções JNI**: entradas nulas/índices inválidos e exceções C++ (falta de memória, falha ao criar thread) não
+  derrubam mais o app; `cpuLoad`/`vozesAtivas` (chamadas pela tela) usam `try_lock` e nunca esperam o sintetizador.
+- **Inicialização**: preferência corrompida ou propriedade de áudio ausente não impedem mais o sintetizador de iniciar.
+- **AudioTrack**: `pararInterno` espera a thread por no máximo 1,5 s (antes podia travar o motor para sempre).
+- **Gravação**: sincronização do ring buffer com `seq_cst` (fecha uma janela teórica de corrida ao parar a gravação).
+- O estado "conectado" do Compose passa a ser alterado sempre na thread principal.
+
+Verificação: o parser MIDI nativo foi compilado no PC (ASan/UBSan) com um FluidSynth simulado e 26 casos de teste
+(running status, mensagens divididas, tempo real intercalado, SysEx, entradas inválidas). Versões do AGP, Gradle, Kotlin,
+Compose, NDK, FluidSynth 2.6.3 e das ações do workflow foram conferidas e permanecem as mais recentes.
+

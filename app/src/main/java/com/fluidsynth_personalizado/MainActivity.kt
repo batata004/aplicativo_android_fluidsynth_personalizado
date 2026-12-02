@@ -188,7 +188,7 @@ fun Tela() {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Comandos MIDI enviados ao FluidSynth", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "P=CPU do app • FS=CPU do FluidSynth • V=vozes ativas/limite • @=idade da amostra",
+                        "P=CPU app • FS=CPU FluidSynth • V=ativas/limite • @=idade • B=bytes/pacote • Q=atraso timestamp • W=espera locks • D=tempo API",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

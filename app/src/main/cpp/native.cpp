@@ -76,6 +76,8 @@ struct MidiDiagEntry {
     uint64_t tempoUs;
     uint8_t tipo, status, canal, a, b, sysexLen, sysex[16];
     int32_t extra, aux;
+    int32_t synthCallUs, inputAgeUs, lockWaitUs;
+    uint16_t packetBytes;
     int16_t appCpuPct, synthCpuPct, activeVoices, polyphony;
     uint16_t metricsAgeMs;
 };
@@ -83,10 +85,27 @@ static MidiDiagEntry midiDiagRing[MIDI_DIAG_CAP];
 static std::atomic<uint64_t> midiDiagWrite{0}, midiDiagRead{0}, midiDiagDropped{0}, midiDiagEpochUs{0};
 static std::atomic<int> midiDiagAppCpuPct{-1}, midiDiagSynthCpuPct{-1}, midiDiagActiveVoices{-1}, midiDiagPolyphony{256};
 static std::atomic<uint64_t> midiDiagMetricsTimeUs{0};
+static thread_local int32_t midiDiagInputAgeUs = -1;
+static thread_local uint16_t midiDiagPacketBytes = 0;
+static thread_local int32_t midiDiagLockWaitUs = -1;
+
+struct MidiDiagPacketScope {
+    MidiDiagPacketScope(int tamanho, int32_t idadeUs, int32_t esperaLocksUs) {
+        midiDiagPacketBytes = (uint16_t)std::clamp(tamanho, 0, 65535);
+        midiDiagInputAgeUs = idadeUs;
+        midiDiagLockWaitUs = esperaLocksUs;
+    }
+    ~MidiDiagPacketScope() {
+        midiDiagPacketBytes = 0;
+        midiDiagInputAgeUs = -1;
+        midiDiagLockWaitUs = -1;
+    }
+};
 
 static void registrarDiagnosticoMidi(uint8_t tipo, uint8_t status, int canal, int a, int b,
                                      int32_t extra=0, int32_t aux=0,
-                                     const uint8_t* bytes=nullptr, size_t tamanho=0) {
+                                     const uint8_t* bytes=nullptr, size_t tamanho=0,
+                                     int32_t synthCallUs=-1) {
     uint64_t w = midiDiagWrite.load(std::memory_order_relaxed);
     uint64_t r = midiDiagRead.load(std::memory_order_acquire);
     if (w - r >= MIDI_DIAG_CAP) {
@@ -106,6 +125,10 @@ static void registrarDiagnosticoMidi(uint8_t tipo, uint8_t status, int canal, in
     e.synthCpuPct = (int16_t)midiDiagSynthCpuPct.load(std::memory_order_relaxed);
     e.activeVoices = (int16_t)midiDiagActiveVoices.load(std::memory_order_relaxed);
     e.polyphony = (int16_t)midiDiagPolyphony.load(std::memory_order_relaxed);
+    e.synthCallUs = synthCallUs;
+    e.inputAgeUs = midiDiagInputAgeUs;
+    e.packetBytes = midiDiagPacketBytes;
+    e.lockWaitUs = midiDiagLockWaitUs;
     const uint64_t metricasUs = midiDiagMetricsTimeUs.load(std::memory_order_relaxed);
     e.metricsAgeMs = metricasUs && agora >= metricasUs
         ? (uint16_t)std::min<uint64_t>((agora - metricasUs) / 1000, 65535) : 65535;
@@ -615,6 +638,20 @@ JNI(jobjectArray, lerDiagnosticoMidi)(JNIEnv* e, jobject) {
                 snprintf(linha, sizeof(linha), "+%.3f ms evento MIDI tipo=%u status=%02X dados=%02X %02X", ms, x.tipo, x.status, x.a, x.b); break;
         }
         size_t pos = strlen(linha);
+        if (x.packetBytes > 0) {
+            const int escritos = x.inputAgeUs != -1000000
+                ? snprintf(linha + pos, sizeof(linha) - pos, " | B%u Q%+dus", (unsigned)x.packetBytes, x.inputAgeUs)
+                : snprintf(linha + pos, sizeof(linha) - pos, " | B%u Q?", (unsigned)x.packetBytes);
+            if (escritos > 0) pos = std::min(sizeof(linha) - 1, pos + (size_t)escritos);
+            if (x.lockWaitUs >= 0 && pos < sizeof(linha) - 1) {
+                const int esperaEscrita = snprintf(linha + pos, sizeof(linha) - pos, " W=%dus", x.lockWaitUs);
+                if (esperaEscrita > 0) pos = std::min(sizeof(linha) - 1, pos + (size_t)esperaEscrita);
+            }
+            if (x.synthCallUs >= 0 && pos < sizeof(linha) - 1) {
+                const int duracaoEscrita = snprintf(linha + pos, sizeof(linha) - pos, " D=%dus", x.synthCallUs);
+                if (duracaoEscrita > 0) pos = std::min(sizeof(linha) - 1, pos + (size_t)duracaoEscrita);
+            }
+        }
         if (x.appCpuPct >= 0 && x.synthCpuPct >= 0 && x.activeVoices >= 0 && x.metricsAgeMs < 65535) {
             snprintf(linha + pos, sizeof(linha) - pos, " | P~%d%% FS~%d%% V%d/%d @%ums",
                      x.appCpuPct, x.synthCpuPct, x.activeVoices, x.polyphony, (unsigned)x.metricsAgeMs);
@@ -649,15 +686,43 @@ static int tratar(int st, int a, int b, bool registrar=false) {
     int ch = st & 15;
     int ccMudou = 0;
     switch (st & 0xF0) {
-        case 0x80: fluid_synth_noteoff(synth, ch, a); if (registrar) registrarDiagnosticoMidi(DIAG_NOTE_OFF, st, ch, a, b); break;
-        case 0x90: if (b) { fluid_synth_noteon(synth, ch, a, b); if (registrar) registrarDiagnosticoMidi(DIAG_NOTE_ON, st, ch, a, b); } else { fluid_synth_noteoff(synth, ch, a); if (registrar) registrarDiagnosticoMidi(DIAG_NOTE_OFF, st, ch, a, b); } break;
-        case 0xA0: fluid_synth_key_pressure(synth, ch, a, b); if (registrar) registrarDiagnosticoMidi(DIAG_POLY_PRESS, st, ch, a, b); break;
+        case 0x80: {
+            const auto inicio = std::chrono::steady_clock::now();
+            fluid_synth_noteoff(synth, ch, a);
+            if (registrar) registrarDiagnosticoMidi(DIAG_NOTE_OFF, st, ch, a, b, 0, 0, nullptr, 0,
+                (int32_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - inicio).count());
+            break;
+        }
+        case 0x90: {
+            const auto inicio = std::chrono::steady_clock::now();
+            if (b) {
+                fluid_synth_noteon(synth, ch, a, b);
+                if (registrar) registrarDiagnosticoMidi(DIAG_NOTE_ON, st, ch, a, b, 0, 0, nullptr, 0,
+                    (int32_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - inicio).count());
+            } else {
+                fluid_synth_noteoff(synth, ch, a);
+                if (registrar) registrarDiagnosticoMidi(DIAG_NOTE_OFF, st, ch, a, b, 0, 0, nullptr, 0,
+                    (int32_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - inicio).count());
+            }
+            break;
+        }
+        case 0xA0: {
+            const auto inicio = std::chrono::steady_clock::now();
+            fluid_synth_key_pressure(synth, ch, a, b);
+            if (registrar) registrarDiagnosticoMidi(DIAG_POLY_PRESS, st, ch, a, b, 0, 0, nullptr, 0,
+                (int32_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - inicio).count());
+            break;
+        }
         case 0xB0:
             // CC0 do teclado não pode tirar o canal 10 do banco 128 (kit de bateria escolhido na tela)
             if (a == 0 && !(ch == 9 && canalBanco[9].load(std::memory_order_relaxed) == 128))
                 canalBanco[ch].store(b, std::memory_order_relaxed);
+            {
+            const auto inicio = std::chrono::steady_clock::now();
             fluid_synth_cc(synth, ch, a, b);
-            if (registrar) registrarDiagnosticoMidi(DIAG_CC, st, ch, a, b);
+            if (registrar) registrarDiagnosticoMidi(DIAG_CC, st, ch, a, b, 0, 0, nullptr, 0,
+                (int32_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - inicio).count());
+            }
             if (a == 7) {
                 canalVolume[ch].store(b & 0x7F, std::memory_order_relaxed);
                 ccMudou |= (1 << ch);
@@ -678,17 +743,32 @@ static int tratar(int st, int a, int b, bool registrar=false) {
         case 0xC0: { // program change vindo do teclado: mantém o SoundFont escolhido no canal
             int f = canalFonte[ch].load(std::memory_order_relaxed);
             int bk = canalBanco[ch].load(std::memory_order_relaxed);
+            const auto inicio = std::chrono::steady_clock::now();
             if (f >= 0) {
                 fluid_synth_program_select(synth, ch, f, bk, a);
-                if (registrar) registrarDiagnosticoMidi(DIAG_PC_SELECT, st, ch, a, 0, f, bk);
+                if (registrar) registrarDiagnosticoMidi(DIAG_PC_SELECT, st, ch, a, 0, f, bk, nullptr, 0,
+                    (int32_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - inicio).count());
             } else {
                 fluid_synth_program_change(synth, ch, a);
-                if (registrar) registrarDiagnosticoMidi(DIAG_PC_CHANGE, st, ch, a, 0);
+                if (registrar) registrarDiagnosticoMidi(DIAG_PC_CHANGE, st, ch, a, 0, 0, 0, nullptr, 0,
+                    (int32_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - inicio).count());
             }
             break;
         }
-        case 0xD0: fluid_synth_channel_pressure(synth, ch, a); if (registrar) registrarDiagnosticoMidi(DIAG_CHANNEL_PRESS, st, ch, a, 0); break;
-        case 0xE0: fluid_synth_pitch_bend(synth, ch, (b << 7) | a); if (registrar) registrarDiagnosticoMidi(DIAG_PITCH_BEND, st, ch, a, b, (b << 7) | a); break;
+        case 0xD0: {
+            const auto inicio = std::chrono::steady_clock::now();
+            fluid_synth_channel_pressure(synth, ch, a);
+            if (registrar) registrarDiagnosticoMidi(DIAG_CHANNEL_PRESS, st, ch, a, 0, 0, 0, nullptr, 0,
+                (int32_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - inicio).count());
+            break;
+        }
+        case 0xE0: {
+            const auto inicio = std::chrono::steady_clock::now();
+            fluid_synth_pitch_bend(synth, ch, (b << 7) | a);
+            if (registrar) registrarDiagnosticoMidi(DIAG_PITCH_BEND, st, ch, a, b, (b << 7) | a, 0, nullptr, 0,
+                (int32_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - inicio).count());
+            break;
+        }
     }
     return ccMudou;
 }
@@ -734,10 +814,12 @@ static int processarMidi(const uint8_t* d, int n) {
                 contarMidi(4);
                 if (!midiDiscardSysEx && !midiSysEx.empty()) {
                     if (!sysexDeReset(midiSysEx)) {
+                        const auto inicio = std::chrono::steady_clock::now();
                         fluid_synth_sysex(synth, (const char*)midiSysEx.data(), (int)midiSysEx.size(),
                                           nullptr, nullptr, nullptr, 0);
                         registrarDiagnosticoMidi(DIAG_SYSEX, 0xF0, -1, 0, 0, (int32_t)midiSysEx.size(), 0,
-                                                 midiSysEx.data(), midiSysEx.size());
+                                                 midiSysEx.data(), midiSysEx.size(),
+                                                 (int32_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - inicio).count());
                         syncTodosCc(synth);
                         ccMudou |= 0xFFFF;
                     } else {
@@ -800,11 +882,14 @@ static int processarMidi(const uint8_t* d, int n) {
     return ccMudou;
 }
 
-JNI(jint, midi)(JNIEnv* e, jobject, jbyteArray arr, jint off, jint n) {
+JNI(jint, midi)(JNIEnv* e, jobject, jbyteArray arr, jint off, jint n, jint atrasoTimestampUs) {
     if (!arr || n <= 0 || off < 0) return 0;
+    const auto inicioLocks = std::chrono::steady_clock::now();
     std::shared_lock<std::shared_mutex> l(synthMtx);
     if (!synth) return 0;
     std::lock_guard<std::mutex> parserLock(midiParserMtx);
+    const int32_t esperaLocksUs = (int32_t)std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now() - inicioLocks).count();
     try {
         uint8_t stackBuf[256];
         std::vector<uint8_t> heapBuf;
@@ -818,6 +903,7 @@ JNI(jint, midi)(JNIEnv* e, jobject, jbyteArray arr, jint off, jint n) {
             e->ExceptionClear();   // índices inválidos: descarta o pacote sem propagar exceção
             return 0;
         }
+        MidiDiagPacketScope contexto(n, atrasoTimestampUs, esperaLocksUs);
         return processarMidi(d, (int)n);
     } catch (...) {
         // falta de memória etc.: perde este pacote, mas o parser volta ao estado limpo e o app continua vivo

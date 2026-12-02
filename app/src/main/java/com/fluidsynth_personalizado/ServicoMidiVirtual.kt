@@ -41,7 +41,10 @@ class ServicoMidiVirtual : MidiDeviceService() {
                 }
             }
             try {
-                if (Native.midi(msg, offset, count) != 0) {
+                val atrasoTimestampUs = if (timestamp > 0L) {
+                    ((System.nanoTime() - timestamp) / 1_000L).coerceIn(-999_999L, 999_999L).toInt()
+                } else -1_000_000
+                if (Native.midi(msg, offset, count, atrasoTimestampUs) != 0) {
                     Estado.atualizarCcCanaisAsync()
                 }
             } catch (_: Throwable) {

@@ -28,7 +28,7 @@ object Native {
     external fun vozesAtivas(): Int
     external fun atualizarMetricasDiagnosticoMidi(appCpuPct: Int)
     external fun lerCcCanais(volOut: IntArray, revOut: IntArray, cc29Out: IntArray, cc30Out: IntArray)
-    external fun midi(dados: ByteArray, offset: Int, tamanho: Int): Int
+    external fun midi(dados: ByteArray, offset: Int, tamanho: Int, atrasoTimestampUs: Int): Int
     external fun enviarCc(canal: Int, cc: Int, valor: Int)   // direto no synth, sem passar pelo parser MIDI
     external fun silenciar()                                  // all sounds off nos 16 canais
     external fun definirEstatisticasMidi(ativo: Boolean)      // liga/desliga a contagem de mensagens MIDI

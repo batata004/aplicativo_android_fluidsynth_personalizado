@@ -29,20 +29,20 @@ fun CartaoDesempenho() {
                 Text(
                     "Algumas configurações abaixo só tem efeito prático dependendo do driver de áudio selecionado. " +
                         "Por exemplo, quando se utiliza o driver \"Oboe\" o FluidSynth 2.6.3 ignora as configurações " +
-                        "\"Tamanho do buffer (period-size)\" e \"Quantidade de buffers (periods).\".",
+                        "\"Tamanho do buffer (period-size)\" e \"Quantidade de buffers (periods)\".",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary
                 )
 
                 SeletorOpcoes(
-                    titulo = "Polifonia (menor reduz risco de atraso sob carga)",
+                    titulo = "Polifonia (menor reduz carga da CPU)",
                     opcoes = listOf(32 to "32", 64 to "64", 128 to "128", 256 to "256", 512 to "512", 1024 to "1024"),
                     selecionado = Estado.polifonia.value,
                     aoSelecionar = { Estado.definirPolifonia(it) }
                 )
 
                 SeletorOpcoes(
-                    titulo = "Driver de áudio (Oboe reduz latência)",
+                    titulo = "Driver de áudio",
                     opcoes = listOf("oboe" to "Oboe (AAudio)", "opensles" to "OpenSL ES", "audiotrack" to "AudioTrack"),
                     selecionado = Estado.driverAudio.value,
                     aoSelecionar = { Estado.definirDriverAudio(it) }
@@ -50,13 +50,13 @@ fun CartaoDesempenho() {
 
                 if (Estado.driverAudio.value == "oboe") {
                     SeletorOpcoes(
-                        titulo = "Modo Oboe (LowLatency reduz latência)",
+                        titulo = "Modo Oboe",
                         opcoes = listOf("LowLatency" to "Baixa latência", "None" to "Normal", "PowerSaving" to "Economia"),
                         selecionado = Estado.oboeModoPerf.value,
                         aoSelecionar = { Estado.definirOboeModoPerf(it) }
                     )
                     SeletorOpcoes(
-                        titulo = "Compartilhamento Oboe (Exclusive reduz latência)",
+                        titulo = "Compartilhamento Oboe",
                         opcoes = listOf("Exclusive" to "Exclusivo", "Shared" to "Compartilhado"),
                         selecionado = Estado.oboeCompartilhamento.value,
                         aoSelecionar = { Estado.definirOboeCompartilhamento(it) }
@@ -64,14 +64,14 @@ fun CartaoDesempenho() {
                 }
 
                 SeletorOpcoes(
-                    titulo = "Interpolação (afeta qualidade de áudio)",
+                    titulo = "Interpolação (afeta a qualidade do áudio)",
                     opcoes = listOf(0 to "Nenhuma", 1 to "Linear", 4 to "4ª ordem", 5 to "Sinc médio"),
                     selecionado = Estado.interpolacao.value,
                     aoSelecionar = { Estado.definirInterpolacao(it) }
                 )
 
                 SeletorOpcoes(
-                    titulo = "Núcleos de CPU (FluidSynth) (maior reduz risco de atraso sob carga)",
+                    titulo = "Núcleos de CPU (FluidSynth) (maior reduz carga da CPU)",
                     opcoes = listOf(1 to "1", 2 to "2", 4 to "4"),
                     selecionado = Estado.nucleosCpu.value,
                     aoSelecionar = { Estado.definirNucleosCpu(it) }
@@ -92,7 +92,7 @@ fun CartaoDesempenho() {
                 )
 
                 SeletorOpcoes(
-                    titulo = "Taxa de amostragem (Hz) (maior reduz latência teórica)*",
+                    titulo = "Taxa de amostragem (Hz) (maior reduz latência)*",
                     opcoes = listOf(0 to "Auto (${Estado.taxaNativa})", 44100 to "44100", 48000 to "48000"),
                     selecionado = Estado.taxaConfigurada.value,
                     aoSelecionar = { Estado.definirTaxaConfigurada(it) }

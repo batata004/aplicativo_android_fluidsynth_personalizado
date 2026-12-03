@@ -106,3 +106,15 @@ Correções:
   (taxa nativa, polifonia 128, 1 núcleo, interpolação linear); se ainda falhar, a tela mostra o erro com "Tentar novamente"
   e o motor de áudio não é iniciado sem sintetizador. Também corrigido um vazamento de memória nesse caminho.
 
+
+## Limpeza e otimização (v0.6.2)
+Sem mudança de comportamento no áudio: o app continua abrindo sempre com os padrões de baixa latência.
+- **Código nativo**: removido o contador `ccVersao` (nunca era lido); o CC 91 não chama mais `fluid_synth_reverb_on` a cada mensagem
+  (o liga/desliga global só depende do toggle da tela e do CC 121); includes não usados removidos.
+- **Disco**: ganho e ajustes de Desempenho eram gravados em `SharedPreferences` mas nunca lidos (o app sempre abre com os padrões).
+  Não são mais gravados; as chaves antigas são apagadas uma vez. Só canais, ordem dos SoundFonts e contador de gravações ficam salvos.
+- **Bibliotecas**: removidas `libfluidsynth-assetloader.so` e `libvorbisfile.so` (nenhuma biblioteca ou código as usa; confirmado
+  pelas dependências `NEEDED` de cada `.so`).
+- **Código**: `Preset.nomeLower`/`codigo` (sem uso), checagem de API < 26 (minSdk já é 26) e callbacks vazios removidos;
+  padrões de desempenho centralizados em constantes; `MainActivity.kt` dividido em um arquivo por cartão.
+- **Tela**: aviso em roxo no topo de "Desempenho e latência" explicando que o driver Oboe ignora tamanho e quantidade de buffers.

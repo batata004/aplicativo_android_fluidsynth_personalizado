@@ -29,7 +29,10 @@ Suba o projeto (com a pasta `.github`) para um repositório **privado** no GitHu
 ## Comportamento dos canais e reverb (v0.4)
 - Remover um SoundFont **não** limpa os canais: ficam com `⚠ banco:preset nome • arquivo` no estilo de canal vazio.
   Ao importar um SoundFont, os canais com ⚠ são religados automaticamente se ele tiver um instrumento com
-  exatamente o mesmo nome, banco e preset.
+  exatamente o mesmo nome, banco e preset. Canais que não estão em ⚠ nunca são alterados por uma importação.
+- O nome do arquivo não identifica o instrumento: um canal só é considerado válido se o SoundFont tiver o mesmo
+  banco, preset **e nome de preset**. Importar um arquivo com nome já existente não substitui o anterior:
+  ele entra com o sufixo `-D` (duplicado), ex.: `aaa.sf2` → `aaa-D.sf2`.
 - Canal com instrumento carregado aparece com cores invertidas.
 - Reverb sempre abre com: sala 0.8, amortecimento 0, intensidade de estéreo 0, nível 0.2 (o reverb sempre abre ligado e recolhido).
 

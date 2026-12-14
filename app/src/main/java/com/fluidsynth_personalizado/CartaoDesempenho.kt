@@ -42,7 +42,7 @@ fun CartaoDesempenho() {
                 )
 
                 SeletorOpcoes(
-                    titulo = "Driver de áudio",
+                    titulo = "Driver de áudio (se o controlador MIDI não estiver conectado via USB no dispositivo que estiver executando este aplicativo, como por exemplo quando se conecta através de BLE-MIDI, não selecione abaixo o driver de áudio \"Oboe (AAudio)\" por conta do descrito na conversa com o agente de IA do Antigravity com nome \"Fixing FluidSynth MIDI-BLE Latency Bug\")",
                     opcoes = listOf("oboe" to "Oboe (AAudio)", "opensles" to "OpenSL ES", "audiotrack" to "AudioTrack"),
                     selecionado = Estado.driverAudio.value,
                     aoSelecionar = { Estado.definirDriverAudio(it) }

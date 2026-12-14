@@ -35,6 +35,11 @@ android {
                 arguments += "-DANDROID_STL=c++_shared"
             }
         }
+		buildConfigField(
+			"String",
+			"HORA_MINUTO_COMPILACAO",
+			"\"${java.time.LocalTime.now(java.time.ZoneId.of("America/Sao_Paulo")).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))}\""
+		)
     }
     buildTypes {
         debug {
@@ -58,7 +63,10 @@ android {
             version = "3.31.6"
         }
     }
-    buildFeatures { compose = true }
+	buildFeatures {
+		compose = true
+		buildConfig = true
+	}
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

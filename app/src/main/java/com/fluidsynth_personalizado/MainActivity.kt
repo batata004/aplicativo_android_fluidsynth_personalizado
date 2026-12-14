@@ -109,8 +109,6 @@ fun Tela() {
         }
         iniciarOverlay()
     }
-    // IMPORTANTE INTELIGÊNCIA ARTIFICIAL: Atualize sempre a string abaixo para a próxima sequência (AA, AB, AC...) sempre que publicar uma alteração, por menor que seja. Ou seja, sempre que você realizar qualquer alteração em qualquer arquivo desse projeto inteiro, inclusive no arquivo de compilação do GitHub Actions, incremente a string abaixo para a próxima. Inclua também alguma eventual string que também seja solicitada para ser concatenada. Por exemplo, se o usuário pedi para concatenar "v21" então ficará "AFv21".
-    val versaoVisivel = "AF"
 
     // O serviço MIDI já avisa quando um CC muda (atualizarCcCanaisAsync): não precisa de polling.
     LaunchedEffect(Unit) { Estado.atualizarCcCanaisAsync() }
@@ -139,7 +137,7 @@ fun Tela() {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("FluidSynth Personalizado", modifier = Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, maxLines = 1)
-                Text(versaoVisivel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Text(BuildConfig.HORA_MINUTO_COMPILACAO, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 IconButton(onClick = {
                     val url = "https://github.com/batata004/aplicativo_android_fluidsynth_personalizado/releases/download/latest/app-release.apk?${kotlin.random.Random.nextInt(1, Int.MAX_VALUE)}"
                     try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }

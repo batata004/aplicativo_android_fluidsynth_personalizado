@@ -1,3 +1,7 @@
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.TimeZone
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -38,7 +42,9 @@ android {
 		buildConfigField(
 			"String",
 			"HORA_MINUTO_COMPILACAO",
-			"\"${java.time.LocalTime.now(java.time.ZoneId.of("America/Sao_Paulo")).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))}\""
+			"\"${SimpleDateFormat("HH:mm").apply {
+				timeZone = TimeZone.getTimeZone("America/Sao_Paulo")
+			}.format(Date())}\""
 		)
     }
     buildTypes {

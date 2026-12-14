@@ -84,9 +84,8 @@ fun CartaoCanal(i: Int, c: CfgCanal) {
         SeletorInstrumentoDialog(
             canalIndex = i,
             atual = c,
-            onSelecionar = { fonte, preset, manterAberto ->
+            onSelecionar = { fonte, preset ->
                 Estado.escolher(i, fonte, preset)
-                if (!manterAberto) abrirSeletor = false
             },
             onLimpar = {
                 Estado.limparCanal(i)
@@ -108,7 +107,7 @@ private sealed class ItemInstrumento {
 fun SeletorInstrumentoDialog(
     canalIndex: Int,
     atual: CfgCanal,
-    onSelecionar: (String, Preset, Boolean) -> Unit,
+    onSelecionar: (String, Preset) -> Unit,
     onLimpar: () -> Unit,
     onFechar: () -> Unit
 ) {
@@ -201,8 +200,16 @@ fun SeletorInstrumentoDialog(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .combinedClickable(
-                                                onClick = { onSelecionar(item.fonte, p, false) },
-                                                onLongClick = { onSelecionar(item.fonte, p, true) }
+                                                onClick = {
+                                                    val jaSelecionado = atual.fonte == item.fonte &&
+                                                        atual.banco == p.banco && atual.prog == p.prog
+                                                    onSelecionar(item.fonte, p)
+                                                    if (jaSelecionado) onFechar()
+                                                },
+                                                onDoubleClick = {
+                                                    onSelecionar(item.fonte, p)
+                                                    onFechar()
+                                                }
                                             )
                                     ) {
                                         Text(

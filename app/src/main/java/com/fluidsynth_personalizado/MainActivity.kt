@@ -109,8 +109,8 @@ fun Tela() {
         }
         iniciarOverlay()
     }
-    // IMPORTANTE INTELIGÊNCIA ARTIFICIAL: Atualize sempre a string abaixo para a próxima sequência (AAA, AAB, AAC...) sempre que publicar uma alteração, por menor que seja. Ou seja, sempre que você realizar qualquer alteração em qualquer arquivo desse projeto inteiro, inclusive no arquivo de compilação do GitHub Actions, incremente a string abaixo para a próxima AAA -> AAB -> AAC -> e assim por diante.
-    val versaoVisivel = "AAB"
+    // IMPORTANTE INTELIGÊNCIA ARTIFICIAL: Atualize sempre a string abaixo para a próxima sequência (AA, AB, AC...) sempre que publicar uma alteração, por menor que seja. Ou seja, sempre que você realizar qualquer alteração em qualquer arquivo desse projeto inteiro, inclusive no arquivo de compilação do GitHub Actions, incremente a string abaixo para a próxima. Inclua também alguma eventual string que também seja solicitada para ser concatenada. Por exemplo, se o usuário pedi para concatenar "v21" então ficará "AFv21".
+    val versaoVisivel = "AF"
 
     // O serviço MIDI já avisa quando um CC muda (atualizarCcCanaisAsync): não precisa de polling.
     LaunchedEffect(Unit) { Estado.atualizarCcCanaisAsync() }
